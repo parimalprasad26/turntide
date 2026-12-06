@@ -115,3 +115,33 @@ test.describe("song suggestions", () => {
     expect(Array.isArray(body) ? body : []).toHaveLength(0);
   });
 });
+
+test.describe("playing next", () => {
+  test("a queued suggestion shows up in everyone's Up next, credited to the friend", async ({ browser }, testInfo) => {
+    const { host, friend } = await lobbyWithFriend(browser, testInfo, "E2E UpNext");
+    await fakeSpotify(host, { trackUri: "spotify:track:AAA", positionMs: 0, isPlaying: true });
+    await host.page.getByRole("button", { name: "Go Live" }).click();
+    await expect(friend.page.getByTestId("live-badge")).toHaveText("● LIVE", { timeout: 15_000 });
+    await expect(host.page.getByTestId("up-next-empty")).toBeVisible({ timeout: 15_000 });
+
+    await suggest(friend, "next", "Track NEXT");
+    await host.page.getByTestId("suggestion").filter({ hasText: "Track NEXT" }).getByRole("button", { name: "Add to queue" }).click({ timeout: 15_000 });
+
+    for (const user of [host, friend]) {
+      const item = user.page.getByTestId("up-next-item").filter({ hasText: "Track NEXT" });
+      await expect(item).toBeVisible({ timeout: 15_000 });
+      await expect(item).toContainText("suggested by E2E friend");
+    }
+    await host.context.close();
+    await friend.context.close();
+  });
+
+  test("Up next isn't shown while the host isn't live", async ({ browser }, testInfo) => {
+    const { host, friend } = await lobbyWithFriend(browser, testInfo, "E2E UpNextOffline");
+    await expect(friend.page.getByTestId("not-live")).toBeVisible();
+    await expect(friend.page.getByTestId("up-next")).toHaveCount(0);
+    await expect(friend.page.getByTestId("up-next-empty")).toHaveCount(0);
+    await host.context.close();
+    await friend.context.close();
+  });
+});

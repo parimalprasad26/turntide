@@ -16,6 +16,7 @@ interface FakePlayer {
   deviceActive: boolean;
   activeDeviceId: string | null; // which device is playing (null = own phone)
   extraDevices: FakeDevice[]; // e.g. the host's laptop visible over Spotify Connect on the same Wi-Fi
+  queue: string[]; // track URIs added with "add to queue"
   trackUri: string | null;
   positionMs: number; // position at `setAt`
   setAt: number;
@@ -37,7 +38,7 @@ function activeDevice(token: string, p: FakePlayer) {
 function player(token: string): FakePlayer {
   let p = players.get(token);
   if (!p) {
-    p = { deviceActive: true, activeDeviceId: null, extraDevices: [], trackUri: null, positionMs: 0, setAt: Date.now(), isPlaying: false, calls: { getPlayer: 0, commands: [] } };
+    p = { deviceActive: true, activeDeviceId: null, extraDevices: [], queue: [], trackUri: null, positionMs: 0, setAt: Date.now(), isPlaying: false, calls: { getPlayer: 0, commands: [] } };
     players.set(token, p);
   }
   return p;
@@ -90,6 +91,16 @@ export async function GET(req: NextRequest, ctx: Ctx) {
       artists: [{ name: "Test Artist" }],
       album: { images: [] },
     });
+  }
+  if (path === "v1/me/player/queue") {
+    const item = (uri: string) => ({
+      uri,
+      name: `Track ${uri.split(":").pop()}`,
+      duration_ms: DURATION_MS,
+      artists: [{ name: "Test Artist" }],
+      album: { images: [] },
+    });
+    return NextResponse.json({ currently_playing: p.trackUri ? item(p.trackUri) : null, queue: p.queue.map(item) });
   }
   if (path === "v1/search") {
     // Deterministic fake catalog: "hello" → spotify:track:HELLO, HELLO2, HELLO3.
@@ -169,6 +180,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     const p = player(token);
     if (!p.deviceActive) return NextResponse.json({ error: { status: 404, reason: "NO_ACTIVE_DEVICE" } }, { status: 404 });
     p.calls.commands.push(`queue:${req.nextUrl.searchParams.get("uri")}`);
+    p.queue.push(String(req.nextUrl.searchParams.get("uri")));
     return new NextResponse(null, { status: 204 });
   }
   if (path !== "control") return NextResponse.json({ error: "not found" }, { status: 404 });

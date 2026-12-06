@@ -182,6 +182,10 @@ export async function queueSuggestionAction(suggestionId: string): Promise<Actio
   }
   const result = await rpc("decide_suggestion", { suggestion_id: suggestionId, decision: "queued" });
   if (result.error) return { error: errorMessage(result.error) };
+  // Make "Playing next" pick the new song up on the very next poll.
+  if (result.lobby_id) {
+    await createAdminClient().from("host_state").update({ up_next_fetched_at: null }).eq("lobby_id", result.lobby_id);
+  }
   return { ok: true };
 }
 
