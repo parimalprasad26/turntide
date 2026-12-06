@@ -283,6 +283,15 @@ open-source readiness (history secret scan, scrub personal IDs, MIT license,
 - **Order:** S5a playing-next view → S5b live chat → S5c round-robin Up Next
   (exactly one song "locked in" to Spotify's queue at a time).
 
+**S5a ✅ merged 2026-12-06. S5b (live chat) design:**
+- `chat_messages`: members read the last 7 days (enforced by RLS); the daily
+  `/api/health` cron deletes older rows.
+- Sending: 500 characters, plain text, 10 per 10 s and 300 per day per user.
+  A per-user lock stops parallel requests from beating the limits.
+- The author or host can delete a message, which wipes its text.
+- The typing indicator is a broadcast on the private lobby channel (not
+  presence, which would re-run leader election). Nothing is stored.
+
 #### Previous notes
 Playing-next view → live chat → round-robin "Up Next" fed to Spotify one
 song at a time. Security requirements for these are in the S4c review.
