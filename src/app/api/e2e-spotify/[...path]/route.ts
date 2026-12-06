@@ -179,6 +179,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     if (!token) return NextResponse.json({ error: { status: 401 } }, { status: 401 });
     const p = player(token);
     if (!p.deviceActive) return NextResponse.json({ error: { status: 404, reason: "NO_ACTIVE_DEVICE" } }, { status: 404 });
+    if (req.nextUrl.searchParams.get("uri")?.includes("REFUSED")) return NextResponse.json({ error: { status: 403 } }, { status: 403 });
     p.calls.commands.push(`queue:${req.nextUrl.searchParams.get("uri")}`);
     p.queue.push(String(req.nextUrl.searchParams.get("uri")));
     return new NextResponse(null, { status: 204 });
@@ -195,7 +196,12 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     if ("deviceActive" in s) p.deviceActive = Boolean(s.deviceActive);
     if ("extraDevices" in s) p.extraDevices = s.extraDevices;
     if ("activeDeviceId" in s) p.activeDeviceId = s.activeDeviceId;
-    if ("trackUri" in s) p.trackUri = s.trackUri;
+    if ("trackUri" in s) {
+      p.trackUri = s.trackUri;
+      // Playing a queued song uses up the queue to that point, like pressing Next.
+      p.queue.splice(0, p.queue.indexOf(s.trackUri) + 1);
+    }
+    if ("queue" in s) p.queue = s.queue;
     if ("positionMs" in s) {
       p.positionMs = s.positionMs;
       p.setAt = Date.now();
@@ -208,6 +214,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     trackUri: p.trackUri,
     positionMs: Math.round(pos(p)),
     isPlaying: p.isPlaying,
+    queue: p.queue,
     calls: p.calls,
   });
 }

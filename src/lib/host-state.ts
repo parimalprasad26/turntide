@@ -36,6 +36,7 @@ export interface HostStateRow {
   status: HostStateDTO["status"];
   up_next?: UpNextItem[];
   up_next_fetched_at?: string | null;
+  feed_after?: string | null; // don't add songs to the host's queue before this
 }
 
 export function rowToDTO(row: HostStateRow): HostStateDTO {

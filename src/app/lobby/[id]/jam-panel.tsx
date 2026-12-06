@@ -398,13 +398,13 @@ function UpNext({ items, isHost }: { items: UpNextItem[]; isHost: boolean }) {
   if (items.length === 0) {
     return (
       <p className="text-xs text-muted" data-testid="up-next-empty">
-        Nothing queued. {isHost ? "Add friends' suggestions below, or queue songs in Spotify." : "Suggest a song below!"}
+        Nothing queued in {isHost ? "your" : "the host's"} Spotify. Add a song below!
       </p>
     );
   }
   return (
     <div className="flex flex-col gap-2" data-testid="up-next">
-      <p className="text-xs font-medium uppercase tracking-wide text-muted">Up next</p>
+      <p className="text-xs font-medium uppercase tracking-wide text-muted">Up next on Spotify</p>
       <ol className="flex flex-col gap-2">
         {items.slice(0, 5).map((t, i) => (
           <li key={`${t.uri}-${i}`} className="flex items-center gap-3" data-testid="up-next-item">

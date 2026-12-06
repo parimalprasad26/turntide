@@ -49,10 +49,10 @@ test.describe("security headers", () => {
     await host.page.getByRole("button", { name: "Go Live" }).click();
     await friend.page.getByRole("button", { name: /Listen along/ }).click({ timeout: 15_000 });
     await expect(friend.page.getByTestId("follow-status")).toHaveAttribute("data-phase", "in-sync", { timeout: 20_000 });
-    await friend.page.getByLabel("Search for a song to suggest").fill("csp");
+    await friend.page.getByLabel("Search for a song to add").fill("csp");
     await friend.page.getByRole("button", { name: "Search", exact: true }).click();
-    await friend.page.getByRole("button", { name: "Suggest Track CSP", exact: true }).click();
-    await expect(host.page.getByTestId("suggestion")).toHaveCount(1, { timeout: 15_000 });
+    await friend.page.getByRole("button", { name: "Add Track CSP", exact: true }).click();
+    await expect(host.page.getByTestId("locked-in")).toContainText("Track CSP", { timeout: 15_000 });
 
     expect(await violations(host.page)).toEqual([]);
     expect(await violations(friend.page)).toEqual([]);

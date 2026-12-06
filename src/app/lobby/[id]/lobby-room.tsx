@@ -33,7 +33,8 @@ interface Props {
   isLive: boolean;
   me: { id: string; displayName: string; product: string | null };
   members: Member[];
-  suggestions: Suggestion[];
+  rotation: Suggestion[];
+  lockedIn: Suggestion | null;
 }
 
 // Broadcast events between members of the lobby channel.
@@ -51,7 +52,7 @@ function electLeader(state: Record<string, Array<{ onlineAt?: number }>>): strin
   return entries[0]?.id ?? null;
 }
 
-export function LobbyRoom({ lobbyId, name, inviteCode, isHost, isLive, me, members, suggestions }: Props) {
+export function LobbyRoom({ lobbyId, name, inviteCode, isHost, isLive, me, members, rotation, lockedIn }: Props) {
   const router = useRouter();
   const [online, setOnline] = useState<Set<string>>(new Set());
   const [leaderId, setLeaderId] = useState<string | null>(null);
@@ -161,7 +162,7 @@ export function LobbyRoom({ lobbyId, name, inviteCode, isHost, isLive, me, membe
         onLiveChanged={() => broadcast({ type: "refresh" })}
       />
 
-      <SuggestionsPanel lobbyId={lobbyId} isHost={isHost} meId={me.id} suggestions={suggestions} />
+      <SuggestionsPanel lobbyId={lobbyId} isHost={isHost} meId={me.id} rotation={rotation} lockedIn={lockedIn} />
 
       <ChatPanel
         lobbyId={lobbyId}

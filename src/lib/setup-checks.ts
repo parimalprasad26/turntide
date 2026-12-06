@@ -124,8 +124,8 @@ export async function runSetupChecks(): Promise<SetupReport> {
       const admin = createAdminClient();
       const { error: tableError } = await admin.from("song_suggestions").select("id", { head: true, count: "exact" }).limit(1);
       if (tableError) throw tableError;
-      // Newest piece of the schema: the chat table.
-      const { error: chatError } = await admin.from("chat_messages").select("id").limit(1);
+      // Newest piece of the schema: the song rotation.
+      const { error: newestError } = await admin.from("song_suggestions").select("boosted_at").limit(1);
       const { data: fnData, error: fnError } = await admin.rpc("suggest_song_for", {
         p_user: null,
         target_lobby_id: null,
@@ -135,7 +135,7 @@ export async function runSetupChecks(): Promise<SetupReport> {
         art_url: null,
         duration: null,
       });
-      const schemaOk = !chatError && !fnError && (fnData as { error?: string } | null)?.error === "not_authenticated";
+      const schemaOk = !newestError && !fnError && (fnData as { error?: string } | null)?.error === "not_authenticated";
       checks.push({ id: "secret-key", label: "Server secret key works", status: "ok" });
       checks.push({
         id: "schema",
