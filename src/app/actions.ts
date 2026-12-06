@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { errorMessage } from "@/lib/errors";
 import { securityEvent } from "@/lib/security-log";
+import type { ChatRow } from "@/lib/chat";
 import { addToQueue, getAccessTokenForUser, lookupTrack, SpotifyNotConnectedError } from "@/lib/spotify-server";
 
 export interface ActionState {
@@ -13,7 +14,7 @@ export interface ActionState {
   ok?: boolean;
 }
 
-type RpcResult = { ok?: boolean; error?: string; lobby_id?: string; invite_code?: string };
+type RpcResult = { ok?: boolean; error?: string; lobby_id?: string; invite_code?: string; message?: ChatRow };
 
 async function rpc(fn: string, args: Record<string, unknown>): Promise<RpcResult> {
   const supabase = await createClient();
@@ -24,8 +25,8 @@ async function rpc(fn: string, args: Record<string, unknown>): Promise<RpcResult
   }
   const result = (data ?? {}) as RpcResult;
   // Refusals are expected occasionally, but a stream of them is an attack signal.
-  if (result.error === "forbidden") securityEvent("forbidden", { rpc: fn });
-  if (result.error === "rate_limited" || result.error === "slow_down") securityEvent("rate_limited", { rpc: fn });
+  if (result.error === "forbidden" || result.error === "not_a_member") securityEvent("forbidden", { rpc: fn });
+  if (["rate_limited", "slow_down", "chat_slow_down", "chat_daily_limit"].includes(result.error ?? "")) securityEvent("rate_limited", { rpc: fn });
   return result;
 }
 
@@ -189,8 +190,27 @@ export async function queueSuggestionAction(suggestionId: string): Promise<Actio
   return { ok: true };
 }
 
+// ---------------------------------------------------------------------------
+// Chat (membership, length and rate limits are enforced by the RPCs)
+// ---------------------------------------------------------------------------
+
+export async function sendChatMessageAction(lobbyId: string, text: string): Promise<{ error?: string | null; message?: ChatRow }> {
+  if (!UUID_RE.test(lobbyId)) return { error: errorMessage("unknown") };
+  if (typeof text !== "string" || text.length > 2000) return { error: errorMessage("invalid_message") };
+  const result = await rpc("send_chat_message", { target_lobby_id: lobbyId, message: text });
+  if (result.error || !result.message) return { error: errorMessage(result.error ?? "unknown") };
+  return { message: result.message };
+}
+
+export async function deleteChatMessageAction(messageId: string): Promise<ActionState> {
+  if (!UUID_RE.test(messageId)) return { error: errorMessage("unknown") };
+  const result = await rpc("delete_chat_message", { message_id: messageId });
+  if (result.error) return { error: errorMessage(result.error) };
+  return { ok: true };
+}
+
 // Delete my account: removes the login, profile, Spotify tokens, memberships,
-// suggestions and any lobbies you host (database cascades), everywhere.
+// suggestions, chat messages and any lobbies you host (database cascades), everywhere.
 export async function deleteAccountAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   if (formData.get("confirm") !== "DELETE") return { error: "Type DELETE to confirm." };
   const supabase = await createClient();

@@ -13,6 +13,7 @@ import {
   type ActionState,
 } from "../../actions";
 import { Alert, Card, dangerButtonClass, secondaryButtonClass } from "../../ui";
+import { ChatPanel } from "./chat-panel";
 import { JamPanel } from "./jam-panel";
 import { SuggestionsPanel, type Suggestion } from "./suggestions-panel";
 
@@ -38,6 +39,10 @@ interface Props {
 // Broadcast events between members of the lobby channel.
 type LobbyEvent = { type: "kicked"; userId: string } | { type: "refresh" } | { type: "deleted" };
 
+// Typing indicator: re-sent at most every 2 s while typing, expires after 4 s.
+const TYPING_RESEND_MS = 2_000;
+const TYPING_EXPIRES_MS = 4_000;
+
 // Leader = the member who has been online longest (ties broken by id). Only
 // the leader polls the host's playback; when they leave, the next one takes over.
 function electLeader(state: Record<string, Array<{ onlineAt?: number }>>): string | null {
@@ -53,6 +58,9 @@ export function LobbyRoom({ lobbyId, name, inviteCode, isHost, isLive, me, membe
   const [connected, setConnected] = useState(false);
   const [everConnected, setEverConnected] = useState(false);
   const channelRef = useRef<RealtimeChannel | null>(null);
+  const [typing, setTyping] = useState<string[]>([]); // user ids
+  const typingSentAtRef = useRef(0);
+  const names = useMemo(() => new Map(members.map((m) => [m.userId, m.displayName])), [members]);
   const knownIds = useMemo(() => new Set(members.map((m) => m.userId)), [members]);
   const knownIdsRef = useRef(knownIds);
   useEffect(() => {
@@ -61,10 +69,23 @@ export function LobbyRoom({ lobbyId, name, inviteCode, isHost, isLive, me, membe
 
   const broadcast = (event: LobbyEvent) => channelRef.current?.send({ type: "broadcast", event: "lobby", payload: event });
 
+  const sendTyping = (isTyping: boolean) => {
+    const now = Date.now();
+    if (!connected || (isTyping ? now - typingSentAtRef.current < TYPING_RESEND_MS : typingSentAtRef.current === 0)) return;
+    typingSentAtRef.current = isTyping ? now : 0;
+    void channelRef.current?.send({ type: "broadcast", event: "typing", payload: { userId: me.id, typing: isTyping } });
+  };
+
   useEffect(() => {
     const supabase = createClient();
     let channel: RealtimeChannel | null = null;
     let cancelled = false;
+    const typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
+    const stopTyping = (userId: string) => {
+      clearTimeout(typingTimers.get(userId));
+      typingTimers.delete(userId);
+      setTyping((prev) => prev.filter((id) => id !== userId));
+    };
 
     (async () => {
       // Private channels authorise with the user's JWT against the realtime.messages RLS policies.
@@ -88,6 +109,14 @@ export function LobbyRoom({ lobbyId, name, inviteCode, isHost, isLive, me, membe
           else if (event.type === "deleted") router.replace("/?notice=deleted");
           else router.refresh();
         })
+        .on("broadcast", { event: "typing" }, ({ payload }) => {
+          const { userId, typing: isTyping } = payload as { userId: string; typing: boolean };
+          if (userId === me.id || !knownIdsRef.current.has(userId)) return;
+          if (!isTyping) return stopTyping(userId);
+          clearTimeout(typingTimers.get(userId));
+          typingTimers.set(userId, setTimeout(() => stopTyping(userId), TYPING_EXPIRES_MS));
+          setTyping((prev) => (prev.includes(userId) ? prev : [...prev, userId]));
+        })
         .subscribe(async (status) => {
           setConnected(status === "SUBSCRIBED");
           if (status === "SUBSCRIBED") setEverConnected(true);
@@ -97,6 +126,7 @@ export function LobbyRoom({ lobbyId, name, inviteCode, isHost, isLive, me, membe
 
     return () => {
       cancelled = true;
+      typingTimers.forEach((t) => clearTimeout(t));
       if (channel) supabase.removeChannel(channel);
       channelRef.current = null;
     };
@@ -132,6 +162,15 @@ export function LobbyRoom({ lobbyId, name, inviteCode, isHost, isLive, me, membe
       />
 
       <SuggestionsPanel lobbyId={lobbyId} isHost={isHost} meId={me.id} suggestions={suggestions} />
+
+      <ChatPanel
+        lobbyId={lobbyId}
+        isHost={isHost}
+        meId={me.id}
+        names={names}
+        typingNames={typing.flatMap((id) => names.get(id) ?? [])}
+        onTyping={sendTyping}
+      />
 
       <InviteCard lobbyId={lobbyId} inviteCode={inviteCode} isHost={isHost} onReset={() => broadcast({ type: "refresh" })} />
 

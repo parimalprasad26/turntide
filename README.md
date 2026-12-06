@@ -5,7 +5,7 @@
 You play music in your normal Spotify app and press **Go Live**. Friends in your
 private room tap **Listen along**, and their own Spotify (usually on their phone)
 plays the same song at the same second. It follows your skips, pauses and seeks.
-Friends can suggest songs for you to queue.
+Friends can suggest songs for you to queue, and everyone can chat in the room.
 
 Turntide is **open source and self-hosted**: each group runs its own copy on free
 tiers (Vercel + Supabase + a Spotify developer app). Nobody else holds your keys
@@ -110,6 +110,7 @@ everything on every PR and needs no secrets.
   clickjacking and other hardening headers.
 - **Sign-up** is Spotify-only (email off, plus a database hook). Invite codes are
   random and rate-limited.
+- **Chat** is plain text, members-only and rate-limited. Messages are deleted after 7 days.
 - **Your data:** "Delete my account" removes everything you've stored.
 
 To report a vulnerability, see [SECURITY.md](SECURITY.md).
@@ -118,7 +119,7 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 | Path | What |
 |---|---|
-| `src/app/lobby/[id]/` | Room page: jam panel, device picker, suggestions, members |
+| `src/app/lobby/[id]/` | Room page: jam panel, device picker, suggestions, chat, members |
 | `src/app/api/lobby/[id]/host-state` | Reads the host's Spotify (membership-checked, cached) |
 | `src/app/setup/` | Self-host checklist |
 | `src/lib/sync/` | Sync math, follower engine, browser Spotify client |
