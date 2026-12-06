@@ -8,6 +8,7 @@ import { Alert, buttonClass, Card, secondaryButtonClass } from "../../ui";
 import { positionAt } from "@/lib/sync/math";
 import type { FollowStatus } from "@/lib/sync/follower";
 import { useClockOffset, useFollower, useHostState, type HostView } from "./use-jam";
+import type { UpNextItem } from "@/lib/host-state";
 
 interface Props {
   lobbyId: string;
@@ -56,6 +57,8 @@ export function JamPanel({ lobbyId, isHost, hostName, isLive, isLeader, myProduc
               : `Waiting for ${hostName} to go live.`}
         </p>
       )}
+
+      {live && host.state?.trackUri && <UpNext items={host.state.upNext ?? []} isHost={isHost} />}
 
       {isHost ? (
         <LiveToggle lobbyId={lobbyId} live={live} onChanged={onLiveChanged} />
@@ -387,5 +390,41 @@ function useOnline() {
     subscribeOnline,
     () => navigator.onLine,
     () => true,
+  );
+}
+
+// The next few songs in the host's Spotify queue, with who suggested each.
+function UpNext({ items, isHost }: { items: UpNextItem[]; isHost: boolean }) {
+  if (items.length === 0) {
+    return (
+      <p className="text-xs text-muted" data-testid="up-next-empty">
+        Nothing queued. {isHost ? "Add friends' suggestions below, or queue songs in Spotify." : "Suggest a song below!"}
+      </p>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-2" data-testid="up-next">
+      <p className="text-xs font-medium uppercase tracking-wide text-muted">Up next</p>
+      <ol className="flex flex-col gap-2">
+        {items.slice(0, 5).map((t, i) => (
+          <li key={`${t.uri}-${i}`} className="flex items-center gap-3" data-testid="up-next-item">
+            {t.albumArtUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={t.albumArtUrl} alt="" className="h-9 w-9 shrink-0 rounded object-cover" />
+            ) : (
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded bg-border text-sm">♪</div>
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm">{t.name}</p>
+              <p className="truncate text-xs text-muted">
+                {t.artists}
+                {t.suggestedBy ? <span className="text-accent"> · suggested by {t.suggestedBy}</span> : null}
+              </p>
+            </div>
+          </li>
+        ))}
+      </ol>
+      {items.length > 5 && <p className="text-xs text-muted">+ {items.length - 5} more</p>}
+    </div>
   );
 }

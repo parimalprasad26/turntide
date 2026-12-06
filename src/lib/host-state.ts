@@ -1,4 +1,12 @@
 // Shape of the host's playback as sent to clients (API and Realtime rows).
+export interface UpNextItem {
+  uri: string;
+  name: string;
+  artists: string;
+  albumArtUrl: string | null;
+  suggestedBy: string | null; // display name of the friend who suggested it, if any
+}
+
 export interface HostStateDTO {
   trackUri: string | null;
   trackName: string | null;
@@ -10,6 +18,7 @@ export interface HostStateDTO {
   observedAt: number; // server clock, ms
   version: number;
   status: "ok" | "host_idle" | "host_not_connected" | "rate_limited";
+  upNext: UpNextItem[];
 }
 
 export interface HostStateRow {
@@ -25,6 +34,8 @@ export interface HostStateRow {
   fetched_at: string;
   version: number;
   status: HostStateDTO["status"];
+  up_next?: UpNextItem[];
+  up_next_fetched_at?: string | null;
 }
 
 export function rowToDTO(row: HostStateRow): HostStateDTO {
@@ -39,5 +50,6 @@ export function rowToDTO(row: HostStateRow): HostStateDTO {
     observedAt: new Date(row.observed_at).getTime(),
     version: row.version,
     status: row.status,
+    upNext: Array.isArray(row.up_next) ? row.up_next : [],
   };
 }

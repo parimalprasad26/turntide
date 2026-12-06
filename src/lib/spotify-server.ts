@@ -191,3 +191,37 @@ export async function lookupTrack(accessToken: string, uri: string): Promise<Tra
     durationMs: Number.isFinite(t.duration_ms) ? t.duration_ms : null,
   };
 }
+
+export interface QueueItem {
+  uri: string;
+  name: string;
+  artists: string;
+  albumArtUrl: string | null;
+}
+
+// The next songs in a user's Spotify queue (what will play after the current one).
+export async function readQueue(accessToken: string, limit = 10): Promise<QueueItem[] | null> {
+  const res = await fetch(`${spotifyApiBase(accessToken)}/v1/me/player/queue`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return null;
+  const body = (await res.json()) as { queue?: Array<Record<string, unknown>> };
+  return (body.queue ?? []).slice(0, limit).map((t) => {
+    const item = t as {
+      uri: string;
+      name: string;
+      artists?: Array<{ name: string }>;
+      album?: { images?: Array<{ url: string }> };
+      images?: Array<{ url: string }>;
+      show?: { name: string };
+    };
+    const art = item.album?.images?.at(-1)?.url ?? item.images?.at(-1)?.url;
+    return {
+      uri: item.uri,
+      name: String(item.name ?? "").slice(0, 300),
+      artists: ((item.artists ?? []).map((a) => a.name).join(", ") || item.show?.name || "").slice(0, 300),
+      albumArtUrl: art && SPOTIFY_IMAGE.test(art) ? art : null,
+    };
+  });
+}

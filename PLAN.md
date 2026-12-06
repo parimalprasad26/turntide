@@ -273,6 +273,16 @@ redirect URIs to copy, migration status, test login), `setup.sql`, docs,
 open-source readiness (history secret scan, scrub personal IDs, MIT license,
 `SECURITY.md`), rename to Turntide.
 
-### S5: Features (planned, after S6)
+### S5: Features (decisions 2026-12-06)
+
+- **Suggestions:** go straight into the rotation; the host can veto (Remove) or use Play next.
+- **Rotation:** 1 song per person per round (strict alternation), ordered by
+  whose song played least recently. Late joiners go to the back.
+- **Host:** takes turns like everyone else (Play next lets them jump the line).
+- **Chat history:** kept for 7 days, then deleted automatically.
+- **Order:** S5a playing-next view → S5b live chat → S5c round-robin Up Next
+  (exactly one song "locked in" to Spotify's queue at a time).
+
+#### Previous notes
 Playing-next view → live chat → round-robin "Up Next" fed to Spotify one
 song at a time. Security requirements for these are in the S4c review.
