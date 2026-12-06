@@ -292,6 +292,17 @@ open-source readiness (history secret scan, scrub personal IDs, MIT license,
 - The typing indicator is a broadcast on the private lobby channel (not
   presence, which would re-run leader election). Nothing is stored.
 
+**S5b ✅ merged 2026-12-06. S5c (round-robin) design:**
+- `pending → committed → played`. `committed` means locked in to Spotify's
+  queue; a unique index allows one per lobby.
+- The leader's poll feeds the queue while the host is live and playing. It
+  claims the song in the database first, then calls Spotify, so a song is never
+  added twice. A song Spotify refuses gives its turn back and is retried after
+  10 minutes.
+- A locked-in song is finished when it starts playing, or when it was seen in
+  Spotify's queue and is now gone (skipped or cleared).
+- Turns are remembered for 12 hours. Leaving the lobby withdraws your waiting songs.
+
 #### Previous notes
 Playing-next view → live chat → round-robin "Up Next" fed to Spotify one
 song at a time. Security requirements for these are in the S4c review.

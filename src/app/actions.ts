@@ -6,7 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { errorMessage } from "@/lib/errors";
 import { securityEvent } from "@/lib/security-log";
 import type { ChatRow } from "@/lib/chat";
-import { addToQueue, getAccessTokenForUser, lookupTrack, SpotifyNotConnectedError } from "@/lib/spotify-server";
+import { getAccessTokenForUser, lookupTrack, SpotifyNotConnectedError } from "@/lib/spotify-server";
 
 export interface ActionState {
   error?: string | null;
@@ -141,7 +141,8 @@ export async function suggestSongAction(lobbyId: string, trackUri: string): Prom
 export async function withdrawSuggestionAction(suggestionId: string): Promise<ActionState> {
   if (!UUID_RE.test(suggestionId)) return { error: errorMessage("unknown") };
   const result = await rpc("withdraw_suggestion", { suggestion_id: suggestionId });
-  if (result.error) return { error: errorMessage(result.error) };
+  // "not_found" here means it's no longer waiting (e.g. it was just locked in).
+  if (result.error) return { error: errorMessage(result.error === "not_found" ? "already_decided" : result.error) };
   return { ok: true };
 }
 
@@ -152,41 +153,11 @@ export async function dismissSuggestionAction(suggestionId: string): Promise<Act
   return { ok: true };
 }
 
-// Host only: put the song in the HOST's Spotify queue, then mark it queued.
-export async function queueSuggestionAction(suggestionId: string): Promise<ActionState> {
+// Host only: move a waiting song to the front of the rotation.
+export async function playNextAction(suggestionId: string): Promise<ActionState> {
   if (!UUID_RE.test(suggestionId)) return { error: errorMessage("unknown") };
-  const supabase = await createClient();
-  const { data: claims } = await supabase.auth.getClaims();
-  const userId = claims?.claims?.sub;
-  if (!userId) return { error: errorMessage("not_authenticated") };
-
-  // RLS limits this to lobbies the caller is in; then require host.
-  const { data: s } = await supabase
-    .from("song_suggestions")
-    .select("id, track_uri, status, lobbies(host_id)")
-    .eq("id", suggestionId)
-    .maybeSingle();
-  const hostId = (s?.lobbies as unknown as { host_id: string } | null)?.host_id;
-  if (!s || hostId !== userId) {
-    securityEvent("forbidden", { action: "queue_suggestion" });
-    return { error: errorMessage("forbidden") };
-  }
-  if (s.status !== "pending") return { error: errorMessage("already_decided") };
-
-  try {
-    const { accessToken } = await getAccessTokenForUser(userId);
-    const queued = await addToQueue(accessToken, s.track_uri);
-    if (queued !== "ok") return { error: errorMessage(queued === "rate_limited" ? "spotify_rate_limited" : queued) };
-  } catch (e) {
-    if (e instanceof SpotifyNotConnectedError) return { error: errorMessage("spotify_not_connected") };
-    throw e;
-  }
-  const result = await rpc("decide_suggestion", { suggestion_id: suggestionId, decision: "queued" });
+  const result = await rpc("play_suggestion_next", { suggestion_id: suggestionId });
   if (result.error) return { error: errorMessage(result.error) };
-  // Make "Playing next" pick the new song up on the very next poll.
-  if (result.lobby_id) {
-    await createAdminClient().from("host_state").update({ up_next_fetched_at: null }).eq("lobby_id", result.lobby_id);
-  }
   return { ok: true };
 }
 

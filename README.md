@@ -5,7 +5,7 @@
 You play music in your normal Spotify app and press **Go Live**. Friends in your
 private room tap **Listen along**, and their own Spotify (usually on their phone)
 plays the same song at the same second. It follows your skips, pauses and seeks.
-Friends can suggest songs for you to queue, and everyone can chat in the room.
+Everyone adds songs to a fair rotation (one each per round), and can chat in the room.
 
 Turntide is **open source and self-hosted**: each group runs its own copy on free
 tiers (Vercel + Supabase + a Spotify developer app). Nobody else holds your keys
@@ -119,9 +119,10 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 | Path | What |
 |---|---|
-| `src/app/lobby/[id]/` | Room page: jam panel, device picker, suggestions, chat, members |
+| `src/app/lobby/[id]/` | Room page: jam panel, device picker, song rotation, chat, members |
 | `src/app/api/lobby/[id]/host-state` | Reads the host's Spotify (membership-checked, cached) |
 | `src/app/setup/` | Self-host checklist |
+| `src/lib/rotation*.ts` | Fair song order, and feeding the host's Spotify queue one song at a time |
 | `src/lib/sync/` | Sync math, follower engine, browser Spotify client |
 | `supabase/migrations/` | Schema, row-level security and functions (`setup.sql` is generated from these) |
 | `spike/` | The original phone-sync experiment and its measurements |

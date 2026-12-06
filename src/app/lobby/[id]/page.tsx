@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { inPlayOrder, loadActiveSongs, type ActiveSong } from "@/lib/rotation-server";
 import { Card } from "../../ui";
 import { LobbyRoom, type Member } from "./lobby-room";
 import type { Suggestion } from "./suggestions-panel";
@@ -64,28 +65,23 @@ async function Lobby({ params }: { params: PageProps<"/lobby/[id]">["params"] })
     };
   });
 
-  // Pending suggestions plus the last few decisions, oldest first.
-  const { data: suggestionRows } = await supabase
-    .from("song_suggestions")
-    .select("id, track_uri, track_name, artists, album_art_url, status, suggested_by, created_at, profiles(display_name)")
-    .eq("lobby_id", id)
-    .in("status", ["pending", "queued"])
-    .order("created_at", { ascending: true })
-    .limit(50);
-  const suggestions: Suggestion[] = (suggestionRows ?? []).map((r) => ({
-    id: r.id,
-    trackUri: r.track_uri,
-    trackName: r.track_name,
-    artists: r.artists,
-    albumArtUrl: r.album_art_url,
-    status: r.status as Suggestion["status"],
-    suggestedBy: r.suggested_by,
-    suggestedByName: (r.profiles as unknown as { display_name: string } | null)?.display_name ?? "Someone",
-  }));
+  const songs = await loadActiveSongs(supabase, id);
+  const toSuggestion = (s: ActiveSong): Suggestion => ({
+    id: s.id,
+    trackName: s.name,
+    artists: s.artists,
+    albumArtUrl: s.albumArtUrl,
+    suggestedBy: s.userId,
+    suggestedByName: s.suggestedByName,
+    refused: s.retryAfter > 0,
+  });
+  const rotation = (await inPlayOrder(supabase, id, songs)).map(toSuggestion);
+  const committed = songs.find((s) => s.status === "committed");
 
   return (
     <LobbyRoom
-      suggestions={suggestions}
+      rotation={rotation}
+      lockedIn={committed ? toSuggestion(committed) : null}
       lobbyId={lobby.id}
       name={lobby.name}
       inviteCode={lobby.invite_code}

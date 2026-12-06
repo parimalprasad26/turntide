@@ -144,7 +144,7 @@ export async function readPlayer(accessToken: string): Promise<ReadPlayerResult>
   };
 }
 
-export type QueueResult = "ok" | "no_active_device" | "rate_limited" | "premium_required" | "error";
+export type QueueResult = "ok" | "no_active_device" | "rate_limited" | "refused" | "unknown";
 
 export async function addToQueue(accessToken: string, trackUri: string): Promise<QueueResult> {
   const res = await fetch(`${spotifyApiBase(accessToken)}/v1/me/player/queue?uri=${encodeURIComponent(trackUri)}`, {
@@ -155,9 +155,8 @@ export async function addToQueue(accessToken: string, trackUri: string): Promise
   if (res.ok) return "ok";
   if (res.status === 404) return "no_active_device";
   if (res.status === 429) return "rate_limited";
-  if (res.status === 403) return "premium_required";
   console.error(`add to queue failed (${res.status})`);
-  return "error";
+  return res.status >= 500 ? "unknown" : "refused"; // after a 5xx the song may or may not have been added
 }
 
 export interface TrackInfo {
@@ -200,7 +199,7 @@ export interface QueueItem {
 }
 
 // The next songs in a user's Spotify queue (what will play after the current one).
-export async function readQueue(accessToken: string, limit = 10): Promise<QueueItem[] | null> {
+export async function readQueue(accessToken: string, limit = 20): Promise<QueueItem[] | null> {
   const res = await fetch(`${spotifyApiBase(accessToken)}/v1/me/player/queue`, {
     headers: { Authorization: `Bearer ${accessToken}` },
     cache: "no-store",

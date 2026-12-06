@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/browser";
 import { BrowserSpotifyClient, type TrackResult } from "@/lib/sync/spotify-client";
 import {
   dismissSuggestionAction,
-  queueSuggestionAction,
+  playNextAction,
   suggestSongAction,
   withdrawSuggestionAction,
   type ActionState,
@@ -15,20 +15,20 @@ import { Alert, buttonClass, Card, inputClass, secondaryButtonClass } from "../.
 
 export interface Suggestion {
   id: string;
-  trackUri: string;
   trackName: string;
   artists: string | null;
   albumArtUrl: string | null;
-  status: "pending" | "queued" | "dismissed" | "withdrawn";
   suggestedBy: string;
   suggestedByName: string;
+  refused: boolean; // Spotify wouldn't queue it; will be retried
 }
 
 interface Props {
   lobbyId: string;
   isHost: boolean;
   meId: string;
-  suggestions: Suggestion[];
+  rotation: Suggestion[]; // waiting songs, in play order
+  lockedIn: Suggestion | null; // already in the host's Spotify queue
 }
 
 function Art({ url }: { url: string | null }) {
@@ -40,7 +40,7 @@ function Art({ url }: { url: string | null }) {
   );
 }
 
-export function SuggestionsPanel({ lobbyId, isHost, meId, suggestions }: Props) {
+export function SuggestionsPanel({ lobbyId, isHost, meId, rotation, lockedIn }: Props) {
   const router = useRouter();
 
   // Live updates: any suggestion change in this lobby refreshes the list.
@@ -64,44 +64,48 @@ export function SuggestionsPanel({ lobbyId, isHost, meId, suggestions }: Props) 
     };
   }, [lobbyId, router]);
 
-  const pending = suggestions.filter((s) => s.status === "pending");
-  const recent = suggestions.filter((s) => s.status === "queued").slice(-3).reverse();
-
   return (
     <Card className="flex flex-col gap-4">
-      <h2 className="font-semibold">
-        Song suggestions {pending.length > 0 && <span className="text-muted">({pending.length})</span>}
-      </h2>
+      <div>
+        <h2 className="font-semibold">
+          Song rotation {rotation.length > 0 && <span className="text-muted">({rotation.length})</span>}
+        </h2>
+        <p className="text-xs text-muted">Everyone takes turns, one song each per round.</p>
+      </div>
 
-      {!isHost && <SuggestSearch lobbyId={lobbyId} onSuggested={() => router.refresh()} />}
+      <SuggestSearch lobbyId={lobbyId} onSuggested={() => router.refresh()} />
 
-      {pending.length === 0 ? (
-        <p className="text-sm text-muted" data-testid="no-suggestions">
-          {isHost ? "No suggestions yet. Friends can search and suggest songs here." : "No suggestions waiting."}
-        </p>
-      ) : (
-        <ul className="flex flex-col divide-y divide-border" data-testid="suggestion-list">
-          {pending.map((s) => (
-            <SuggestionRow key={s.id} s={s} isHost={isHost} isMine={s.suggestedBy === meId} onDone={() => router.refresh()} />
-          ))}
-        </ul>
+      {lockedIn && (
+        <div className="flex items-center gap-3 rounded-lg border border-accent/40 bg-accent/10 px-3 py-2" data-testid="locked-in">
+          <Art url={lockedIn.albumArtUrl} />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium">{lockedIn.trackName}</p>
+            <p className="truncate text-xs text-muted">
+              {lockedIn.artists} · added by {lockedIn.suggestedBy === meId ? "you" : lockedIn.suggestedByName}
+            </p>
+          </div>
+          <span className="shrink-0 text-xs text-accent" title="Already in the host's Spotify queue, so it can't be moved or removed here">
+            🔒 Locked in
+          </span>
+        </div>
       )}
 
-      {recent.length > 0 && (
-        <div className="flex flex-col gap-1" data-testid="recently-queued">
-          <p className="text-xs text-muted">Recently added to the queue</p>
-          {recent.map((s) => (
-            <p key={s.id} className="truncate text-sm">
-              ✓ {s.trackName} <span className="text-muted">· suggested by {s.suggestedByName}</span>
-            </p>
+      {rotation.length === 0 ? (
+        <p className="text-sm text-muted" data-testid="no-suggestions">
+          {lockedIn ? "Nothing else waiting." : "No songs waiting. Add one!"}
+        </p>
+      ) : (
+        <ol className="flex flex-col divide-y divide-border" data-testid="suggestion-list">
+          {rotation.map((s, i) => (
+            <SuggestionRow key={s.id} s={s} isFirst={i === 0} isHost={isHost} isMine={s.suggestedBy === meId} onDone={() => router.refresh()} />
           ))}
-        </div>
+        </ol>
       )}
     </Card>
   );
 }
 
-function SuggestionRow({ s, isHost, isMine, onDone }: { s: Suggestion; isHost: boolean; isMine: boolean; onDone: () => void }) {
+function SuggestionRow({ s, isFirst, isHost, isMine, onDone }: { s: Suggestion; isFirst: boolean; isHost: boolean; isMine: boolean; onDone: () => void }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const run = (fn: () => Promise<ActionState>) =>
@@ -119,16 +123,19 @@ function SuggestionRow({ s, isHost, isMine, onDone }: { s: Suggestion; isHost: b
         <div className="min-w-0 flex-1 basis-40">
           <p className="truncate text-sm font-medium">{s.trackName}</p>
           <p className="truncate text-xs text-muted">
-            {s.artists} · suggested by {isMine ? "you" : s.suggestedByName}
+            {s.artists} · added by {isMine ? "you" : s.suggestedByName}
           </p>
+          {s.refused && <p className="text-xs text-yellow-300">Spotify wouldn&apos;t queue this one. Trying again later.</p>}
         </div>
         {isHost && (
           <div className="flex w-full gap-2 sm:w-auto [&>button]:flex-1 sm:[&>button]:flex-none">
-            <button className={buttonClass} disabled={pending} onClick={() => run(() => queueSuggestionAction(s.id))}>
-              {pending ? "…" : "Add to queue"}
-            </button>
+            {!isFirst && (
+              <button className={secondaryButtonClass} disabled={pending} onClick={() => run(() => playNextAction(s.id))}>
+                Play next
+              </button>
+            )}
             <button className={secondaryButtonClass} disabled={pending} onClick={() => run(() => dismissSuggestionAction(s.id))}>
-              Dismiss
+              Remove
             </button>
           </div>
         )}
@@ -186,7 +193,7 @@ function SuggestSearch({ lobbyId, onSuggested }: { lobbyId: string; onSuggested:
       const result = await suggestSongAction(lobbyId, t.uri); // server looks up the details
       if (result.error) setError(result.error);
       else {
-        setNotice(`Suggested “${t.name}”. The host will see it.`);
+        setNotice(`Added “${t.name}”. It's in the rotation.`);
         setResults(null);
         setQuery("");
         onSuggested();
@@ -198,10 +205,10 @@ function SuggestSearch({ lobbyId, onSuggested }: { lobbyId: string; onSuggested:
     <div className="flex flex-col gap-2">
       <form onSubmit={search} className="flex gap-2">
         <input
-          aria-label="Search for a song to suggest"
+          aria-label="Search for a song to add"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search for a song to suggest"
+          placeholder="Search for a song to add"
           maxLength={100}
           className={inputClass}
         />
@@ -219,8 +226,8 @@ function SuggestSearch({ lobbyId, onSuggested }: { lobbyId: string; onSuggested:
                 <p className="truncate text-sm">{t.name}</p>
                 <p className="truncate text-xs text-muted">{t.artists}</p>
               </div>
-              <button className={buttonClass} disabled={pending} onClick={() => suggest(t)} aria-label={`Suggest ${t.name}`}>
-                Suggest
+              <button className={buttonClass} disabled={pending} onClick={() => suggest(t)} aria-label={`Add ${t.name}`}>
+                Add
               </button>
             </li>
           ))}

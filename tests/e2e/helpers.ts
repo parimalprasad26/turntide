@@ -1,4 +1,5 @@
 import { expect, type Browser, type BrowserContext, type Page, type TestInfo } from "@playwright/test";
+import { createServerClient } from "@supabase/ssr";
 
 export interface TestUser {
   name: string;
@@ -45,6 +46,7 @@ export interface FakePlayerState {
   trackUri: string | null;
   positionMs: number;
   isPlaying: boolean;
+  queue: string[];
   calls: { getPlayer: number; commands: string[] };
 }
 
@@ -55,4 +57,12 @@ export async function fakeSpotify(user: TestUser, state?: Partial<Omit<FakePlaye
   });
   expect(res.ok()).toBeTruthy();
   return res.json();
+}
+
+// The Data API as this signed-in user, bypassing the app (what an attacker would do).
+export async function apiAs(user: TestUser) {
+  const cookies = await user.context.cookies();
+  return createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
+    cookies: { getAll: () => cookies.map(({ name, value }) => ({ name, value })), setAll: () => {} },
+  });
 }

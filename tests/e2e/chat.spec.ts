@@ -1,18 +1,9 @@
 import { expect, test, type Browser, type TestInfo } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
-import { createServerClient } from "@supabase/ssr";
-import { createLobby, joinWithCode, signIn, type TestUser } from "./helpers";
+import { apiAs, createLobby, joinWithCode, signIn, type TestUser } from "./helpers";
 
 const admin = () =>
   createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false } });
-
-// The Data API as this signed-in user, bypassing the app (what an attacker would do).
-async function apiAs(user: TestUser) {
-  const cookies = await user.context.cookies();
-  return createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
-    cookies: { getAll: () => cookies.map(({ name, value }) => ({ name, value })), setAll: () => {} },
-  });
-}
 
 async function lobbyWithFriend(browser: Browser, testInfo: TestInfo, name: string) {
   const host = await signIn(browser, testInfo, "host");
